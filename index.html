@@ -67,18 +67,24 @@
             display: block;
         }
         button {
-            margin-top: 14px;
+            margin-top: 12px;
             padding: 14px;
             border: 0;
             font-size: 18px;
             font-weight: 700;
             cursor: pointer;
         }
+        button:disabled { opacity: 0.65; cursor: not-allowed; }
         button.primary {
             background: #2e7d32;
             color: #fff;
         }
         button.primary:hover { background: #1b5e20; }
+        button.mail {
+            background: #0078d4;
+            color: #fff;
+        }
+        button.mail:hover { background: #005a9e; }
         button.toggle-end {
             margin-top: 18px;
             background: #f3f4f6;
@@ -131,6 +137,9 @@
 
     <button type="button" class="primary" onclick="icsErstellen()">
         .ics-Kalenderdatei erstellen
+    </button>
+    <button id="mailBtn" type="button" class="mail" onclick="terminPerFormSubmitMailen()">
+        Per FormSubmit an he3mann mailen
     </button>
     <div id="status"></div>
 
@@ -196,26 +205,32 @@
             .replace(/\r?\n/g, "\\n");
     }
 
-    function parseTermin() {
+    function getRohdaten() {
         const text = document.getElementById("calText").value.trim() || "Neuer Termin";
         const startDatum = document.getElementById("startDatum").value;
         const startZeit = document.getElementById("startZeit").value;
         const endeSichtbar = document.getElementById("endeBereich").classList.contains("sichtbar");
-        const endeDatumInput = document.getElementById("endeDatum").value;
-        const endeZeitInput = document.getElementById("endeZeit").value;
+        const endeDatum = document.getElementById("endeDatum").value || startDatum;
+        const endeZeit = document.getElementById("endeZeit").value;
 
         if (!startDatum) {
             document.getElementById("status").textContent = "Bitte ein Start-Datum auswählen.";
             return null;
         }
 
+        return { text, startDatum, startZeit, endeSichtbar, endeDatum, endeZeit };
+    }
+
+    function parseTermin(roh) {
+        const { text, startDatum, startZeit, endeSichtbar, endeDatum, endeZeit } = roh;
+
         if (!startZeit) {
             const [y, m, d] = startDatum.split("-").map(Number);
             const startDateObj = new Date(y, m - 1, d);
 
             let endDateObj;
-            if (endeSichtbar && endeDatumInput) {
-                const [ey, em, ed] = endeDatumInput.split("-").map(Number);
+            if (endeSichtbar && endeDatum) {
+                const [ey, em, ed] = endeDatum.split("-").map(Number);
                 endDateObj = new Date(ey, em - 1, ed + 1);
                 if (endDateObj <= startDateObj) {
                     endDateObj = new Date(y, m - 1, d + 1);
@@ -237,11 +252,11 @@
         const startDt = new Date(sy, sm - 1, sd, sh, smin);
 
         let endDt;
-        if (endeSichtbar && (endeDatumInput || endeZeitInput)) {
-            const eDatum = endeDatumInput || startDatum;
+        if (endeSichtbar && (endeDatum || endeZeit)) {
+            const eDatum = endeDatum || startDatum;
             const [ey, em, ed] = eDatum.split("-").map(Number);
-            if (endeZeitInput) {
-                const [eh, emin] = endeZeitInput.split(":").map(Number);
+            if (endeZeit) {
+                const [eh, emin] = endeZeit.split(":").map(Number);
                 endDt = new Date(ey, em - 1, ed, eh, emin);
             } else {
                 endDt = new Date(ey, em - 1, ed, sh + 1, smin);
@@ -262,8 +277,9 @@
     }
 
     function icsErstellen() {
-        const termin = parseTermin();
-        if (!termin) return;
+        const roh = getRohdaten();
+        if (!roh) return;
+        const termin = parseTermin(roh);
 
         const uid = `${Date.now()}@kalender-seite.local`;
         const dtStartLine = termin.ganztag
@@ -298,6 +314,63 @@
 
         document.getElementById("status").textContent =
             termin.ganztag ? "Ganztag-ICS erstellt." : "Termin-ICS erstellt.";
+    }
+
+    function baueMailText(roh) {
+        const art = roh.startZeit ? "Termin" : "Ganztägige Veranstaltung";
+        const zeilen = [
+            `Text: ${roh.text}`,
+            `Art: ${art}`,
+            `Start-Datum: ${roh.startDatum}`,
+            `Start-Uhrzeit: ${roh.startZeit || "keine (Ganztag)"}`
+        ];
+
+        if (roh.endeSichtbar) {
+            zeilen.push(`Ende-Datum: ${roh.endeDatum || roh.startDatum}`);
+            zeilen.push(`Ende-Uhrzeit: ${roh.endeZeit || "keine"}`);
+        }
+
+        return zeilen.join("\n");
+    }
+
+    async function terminPerFormSubmitMailen() {
+        const roh = getRohdaten();
+        if (!roh) return;
+
+        const status = document.getElementById("status");
+        const btn = document.getElementById("mailBtn");
+        const betreff = `Termin: ${roh.text}`;
+        const nachricht = baueMailText(roh);
+
+        btn.disabled = true;
+        status.textContent = "Wird an he3mann@gmail.com gesendet...";
+
+        try {
+            const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(GAST_EMAIL)}`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"
+                },
+                body: JSON.stringify({
+                    _subject: betreff,
+                    message: nachricht
+                })
+            });
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.success === false) {
+                throw new Error(data.message || ("HTTP " + res.status));
+            }
+
+            status.textContent = `Termin-Mail an ${GAST_EMAIL} gesendet.`;
+        } catch (err) {
+            status.textContent = "Direktversand fehlgeschlagen – öffne Mail-App...";
+            const mailto = `mailto:${GAST_EMAIL}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(nachricht)}`;
+            window.location.href = mailto;
+        } finally {
+            btn.disabled = false;
+        }
     }
 </script>
 
