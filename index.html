@@ -60,6 +60,8 @@
             cursor: pointer;
         }
         button:disabled { opacity: 0.65; cursor: not-allowed; }
+        button.gcal { background: #2e7d32; color: #fff; }
+        button.gcal:hover { background: #1b5e20; }
         button.send { background: #0078d4; color: #fff; }
         button.send:hover { background: #005a9e; }
         button.ics {
@@ -115,6 +117,9 @@
         </div>
     </div>
 
+    <button type="button" class="gcal" onclick="googleKalenderOeffnen()">
+        Im Google Kalender speichern
+    </button>
     <button id="sendBtn" type="button" class="send" onclick="terminPerFormSubmitMailen()">
         Senden
     </button>
@@ -182,164 +187,4 @@
     }
 
     function getRohdaten() {
-        const text = document.getElementById("calText").value.trim() || "Neuer Termin";
-        const startDatum = document.getElementById("startDatum").value;
-        const startZeit = document.getElementById("startZeit").value;
-        const endeSichtbar = document.getElementById("endeBereich").classList.contains("sichtbar");
-        const endeDatum = document.getElementById("endeDatum").value || startDatum;
-        const endeZeit = document.getElementById("endeZeit").value;
-
-        if (!startDatum) {
-            document.getElementById("status").textContent = "Bitte ein Start-Datum auswählen.";
-            return null;
-        }
-        return { text, startDatum, startZeit, endeSichtbar, endeDatum, endeZeit };
-    }
-
-    function parseTermin(roh) {
-        const { text, startDatum, startZeit, endeSichtbar, endeDatum, endeZeit } = roh;
-
-        if (!startZeit) {
-            const [y, m, d] = startDatum.split("-").map(Number);
-            const startDateObj = new Date(y, m - 1, d);
-            let endDateObj = new Date(y, m - 1, d + 1);
-
-            if (endeSichtbar && endeDatum) {
-                const [ey, em, ed] = endeDatum.split("-").map(Number);
-                const candidate = new Date(ey, em - 1, ed + 1);
-                if (candidate > startDateObj) endDateObj = candidate;
-            }
-
-            return {
-                ganztag: true,
-                text,
-                startBasic: toBasicDate(toIsoDate(startDateObj)),
-                endBasic: toBasicDate(toIsoDate(endDateObj))
-            };
-        }
-
-        const [sy, sm, sd] = startDatum.split("-").map(Number);
-        const [sh, smin] = startZeit.split(":").map(Number);
-        const startDt = new Date(sy, sm - 1, sd, sh, smin);
-
-        let endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
-        if (endeSichtbar && (endeDatum || endeZeit)) {
-            const [ey, em, ed] = (endeDatum || startDatum).split("-").map(Number);
-            if (endeZeit) {
-                const [eh, emin] = endeZeit.split(":").map(Number);
-                const candidate = new Date(ey, em - 1, ed, eh, emin);
-                if (candidate > startDt) endDt = candidate;
-            } else {
-                const candidate = new Date(ey, em - 1, ed, sh + 1, smin);
-                if (candidate > startDt) endDt = candidate;
-            }
-        }
-
-        return {
-            ganztag: false,
-            text,
-            startStr: formatLocalDateTime(startDt),
-            endStr: formatLocalDateTime(endDt)
-        };
-    }
-
-    function icsErstellen() {
-        const roh = getRohdaten();
-        if (!roh) return;
-        const termin = parseTermin(roh);
-
-        const icsInhalt = [
-            "BEGIN:VCALENDAR",
-            "VERSION:2.0",
-            "PRODID:-//Kalender//DE",
-            "BEGIN:VEVENT",
-            `UID:${Date.now()}@kalender-seite.local`,
-            termin.ganztag ? `DTSTART;VALUE=DATE:${termin.startBasic}` : `DTSTART:${termin.startStr}`,
-            termin.ganztag ? `DTEND;VALUE=DATE:${termin.endBasic}` : `DTEND:${termin.endStr}`,
-            `SUMMARY:${escapeIcsText(termin.text)}`,
-            `ATTENDEE;CN=he3mann:mailto:${GAST_EMAIL}`,
-            "END:VEVENT",
-            "END:VCALENDAR"
-        ].join("\r\n");
-
-        const blob = new Blob([icsInhalt], { type: "text/calendar;charset=utf-8" });
-        const link = document.createElement("a");
-        link.href = URL.createObjectURL(blob);
-        link.download = termin.ganztag ? "ganztag.ics" : "termin.ics";
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-
-        document.getElementById("status").textContent =
-            termin.ganztag ? "Ganztag-ICS erstellt." : "Termin-ICS erstellt.";
-    }
-
-    function baueBetreff(roh) {
-        const startZeitInfo = roh.startZeit ? `${roh.startDatum} ${roh.startZeit}` : `${roh.startDatum} (Ganztag)`;
-        if (roh.endeSichtbar && (roh.endeDatum !== roh.startDatum || roh.endeZeit)) {
-            const endeTeil = roh.endeZeit ? `${roh.endeDatum} ${roh.endeZeit}` : roh.endeDatum;
-            if (!roh.startZeit) {
-                return `Termin: ${roh.startDatum} bis ${roh.endeDatum} (Ganztag) – ${roh.text}`;
-            }
-            return `Termin: ${startZeitInfo} bis ${endeTeil} – ${roh.text}`;
-        }
-        return `Termin: ${startZeitInfo} – ${roh.text}`;
-    }
-
-    function baueMailText(roh) {
-        const art = roh.startZeit ? "Termin" : "Ganztägige Veranstaltung";
-        const zeilen = [
-            `Text: ${roh.text}`,
-            `Art: ${art}`,
-            `Start-Datum: ${roh.startDatum}`,
-            `Start-Uhrzeit: ${roh.startZeit || "keine (Ganztag)"}`
-        ];
-        if (roh.endeSichtbar) {
-            zeilen.push(`Ende-Datum: ${roh.endeDatum || roh.startDatum}`);
-            zeilen.push(`Ende-Uhrzeit: ${roh.endeZeit || "keine"}`);
-        }
-        return zeilen.join("\n");
-    }
-
-    async function terminPerFormSubmitMailen() {
-        const roh = getRohdaten();
-        if (!roh) return;
-
-        const status = document.getElementById("status");
-        const btn = document.getElementById("sendBtn");
-        const betreff = baueBetreff(roh);
-        const nachricht = baueMailText(roh);
-
-        btn.disabled = true;
-        status.textContent = "Wird an he3mann@gmail.com gesendet...";
-
-        try {
-            const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(GAST_EMAIL)}`, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Accept": "application/json"
-                },
-                body: JSON.stringify({ _subject: betreff, message: nachricht })
-            });
-
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.success === false) {
-                throw new Error(data.message || ("HTTP " + res.status));
-            }
-
-            status.textContent = `Gesendet an ${GAST_EMAIL}.`;
-            document.getElementById("calText").value = "";
-        } catch (err) {
-            status.textContent = "Direktversand fehlgeschlagen – öffne Mail-App...";
-            const mailto = `mailto:${GAST_EMAIL}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(nachricht)}`;
-            window.location.href = mailto;
-        } finally {
-            btn.disabled = false;
-        }
-    }
-</script>
-
-</body>
-</html>
+        const text = document.getElementById("calText").value.trim()
