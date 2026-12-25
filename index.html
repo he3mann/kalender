@@ -275,6 +275,18 @@
             termin.ganztag ? "Ganztag-ICS erstellt." : "Termin-ICS erstellt.";
     }
 
+    function baueBetreff(roh) {
+        const startZeitInfo = roh.startZeit ? `${roh.startDatum} ${roh.startZeit}` : `${roh.startDatum} (Ganztag)`;
+        if (roh.endeSichtbar && (roh.endeDatum !== roh.startDatum || roh.endeZeit)) {
+            const endeTeil = roh.endeZeit ? `${roh.endeDatum} ${roh.endeZeit}` : roh.endeDatum;
+            if (!roh.startZeit) {
+                return `Termin: ${roh.startDatum} bis ${roh.endeDatum} (Ganztag) – ${roh.text}`;
+            }
+            return `Termin: ${startZeitInfo} bis ${endeTeil} – ${roh.text}`;
+        }
+        return `Termin: ${startZeitInfo} – ${roh.text}`;
+    }
+
     function baueMailText(roh) {
         const art = roh.startZeit ? "Termin" : "Ganztägige Veranstaltung";
         const zeilen = [
@@ -296,7 +308,7 @@
 
         const status = document.getElementById("status");
         const btn = document.getElementById("sendBtn");
-        const betreff = `Termin: ${roh.text}`;
+        const betreff = baueBetreff(roh);
         const nachricht = baueMailText(roh);
 
         btn.disabled = true;
