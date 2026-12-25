@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kalendereintrag – he3mann</title>
+    <title>Kalendereintrag (groß &amp; fett)</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -20,24 +20,35 @@
             margin: 0 auto;
             box-sizing: border-box;
         }
-        h2 { margin: 0 0 12px; font-size: 20px; color: #222; }
+        h2 { margin: 0 0 8px; font-size: 22px; color: #222; }
         .hinweis {
-            font-size: 13px;
+            font-size: 14px;
             color: #555;
-            margin: 0 0 10px;
+            margin: 0 0 12px;
         }
-        label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 14px; color: #444; }
+        label { display: block; margin: 14px 0 6px; font-weight: 700; font-size: 15px; color: #333; }
         input, button {
             width: 100%;
             box-sizing: border-box;
-            font-size: 16px;
             font-family: inherit;
             border-radius: 8px;
         }
         input {
-            padding: 12px;
+            padding: 14px;
             border: 1px solid #ccc;
             background: #fff;
+            font-size: 17px;
+        }
+        /* Text / Titel groß und fett */
+        #calText {
+            font-size: 22px;
+            font-weight: 700;
+            line-height: 1.3;
+            color: #111;
+        }
+        #calText::placeholder {
+            font-weight: 400;
+            font-size: 17px;
         }
         .row {
             display: flex;
@@ -56,10 +67,11 @@
             display: block;
         }
         button {
-            margin-top: 12px;
+            margin-top: 14px;
             padding: 14px;
             border: 0;
-            font-weight: 600;
+            font-size: 18px;
+            font-weight: 700;
             cursor: pointer;
         }
         button.primary {
@@ -67,31 +79,31 @@
             color: #fff;
         }
         button.primary:hover { background: #1b5e20; }
-        button.outline {
-            background: #eef3f8;
-            color: #005a9e;
-            border: 1px solid #b6cde6;
-        }
-        button.outline:hover { background: #dce7f3; }
         button.toggle-end {
             margin-top: 18px;
             background: #f3f4f6;
             color: #222;
             border: 1px solid #cbd5e1;
-            font-size: 14px;
-            padding: 11px;
+            font-size: 15px;
+            padding: 12px;
         }
         button.toggle-end:hover { background: #e5e7eb; }
+        #status {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #333;
+            min-height: 20px;
+        }
     </style>
 </head>
 <body>
 
 <div class="card">
-    <h2>Kalendereintrag (he3mann)</h2>
-    <p class="hinweis">Ohne Uhrzeit wird automatisch ein Ganztagstermin erstellt.</p>
+    <h2>Kalendereintrag</h2>
+    <p class="hinweis">Ohne Start-Uhrzeit wird automatisch ein Ganztagstermin erstellt.</p>
 
     <label for="calText">Text / Titel:</label>
-    <input type="text" id="calText" placeholder="z. B. Rückruf / Urlaub / Termin...">
+    <input type="text" id="calText" placeholder="z. B. Rückruf / Termin...">
 
     <div class="row">
         <div>
@@ -117,12 +129,10 @@
         </div>
     </div>
 
-    <button type="button" class="primary" onclick="googleKalenderOeffnen()">
-        Im Google Kalender an he3mann senden
+    <button type="button" class="primary" onclick="icsErstellen()">
+        .ics-Kalenderdatei erstellen
     </button>
-    <button type="button" class="outline" onclick="icsErstellen()">
-        Als .ics-Datei herunterladen
-    </button>
+    <div id="status"></div>
 
     <button type="button" id="toggleEndeBtn" class="toggle-end" onclick="toggleEnde()">
         Ende-Datum &amp; Ende-Zeit einblenden
@@ -178,6 +188,14 @@
         );
     }
 
+    function escapeIcsText(str) {
+        return str
+            .replace(/\\/g, "\\\\")
+            .replace(/;/g, "\\;")
+            .replace(/,/g, "\\,")
+            .replace(/\r?\n/g, "\\n");
+    }
+
     function parseTermin() {
         const text = document.getElementById("calText").value.trim() || "Neuer Termin";
         const startDatum = document.getElementById("startDatum").value;
@@ -187,11 +205,10 @@
         const endeZeitInput = document.getElementById("endeZeit").value;
 
         if (!startDatum) {
-            alert("Bitte ein Start-Datum auswählen.");
+            document.getElementById("status").textContent = "Bitte ein Start-Datum auswählen.";
             return null;
         }
 
-        // Fall 1: Keine Start-Uhrzeit -> Ganztägige Veranstaltung
         if (!startZeit) {
             const [y, m, d] = startDatum.split("-").map(Number);
             const startDateObj = new Date(y, m - 1, d);
@@ -199,7 +216,7 @@
             let endDateObj;
             if (endeSichtbar && endeDatumInput) {
                 const [ey, em, ed] = endeDatumInput.split("-").map(Number);
-                endDateObj = new Date(ey, em - 1, ed + 1); // ICS/GCal Exklusiv-Ende
+                endDateObj = new Date(ey, em - 1, ed + 1);
                 if (endDateObj <= startDateObj) {
                     endDateObj = new Date(y, m - 1, d + 1);
                 }
@@ -215,7 +232,6 @@
             };
         }
 
-        // Fall 2: Mit Start-Uhrzeit
         const [sy, sm, sd] = startDatum.split("-").map(Number);
         const [sh, smin] = startZeit.split(":").map(Number);
         const startDt = new Date(sy, sm - 1, sd, sh, smin);
@@ -228,7 +244,6 @@
                 const [eh, emin] = endeZeitInput.split(":").map(Number);
                 endDt = new Date(ey, em - 1, ed, eh, emin);
             } else {
-                // Ende-Datum gesetzt, aber keine Ende-Uhrzeit -> +1 Stunde ab Startzeit auf End-Datum
                 endDt = new Date(ey, em - 1, ed, sh + 1, smin);
             }
             if (endDt <= startDt) {
@@ -246,36 +261,11 @@
         };
     }
 
-    function googleKalenderOeffnen() {
-        const termin = parseTermin();
-        if (!termin) return;
-
-        const datesParam = termin.ganztag
-            ? `${termin.startBasic}/${termin.endBasic}`
-            : `${termin.startStr}/${termin.endStr}`;
-
-        const url =
-            `https://calendar.google.com/calendar/render?action=TEMPLATE` +
-            `&text=${encodeURIComponent(termin.text)}` +
-            `&dates=${datesParam}` +
-            `&add=${encodeURIComponent(GAST_EMAIL)}`;
-
-        window.open(url, "_blank");
-    }
-
-    function escapeIcsText(str) {
-        return str
-            .replace(/\\/g, "\\\\")
-            .replace(/;/g, "\\;")
-            .replace(/,/g, "\\,")
-            .replace(/\r?\n/g, "\\n");
-    }
-
     function icsErstellen() {
         const termin = parseTermin();
         if (!termin) return;
 
-        const uid = `${Date.now()}@task-kalender.local`;
+        const uid = `${Date.now()}@kalender-seite.local`;
         const dtStartLine = termin.ganztag
             ? `DTSTART;VALUE=DATE:${termin.startBasic}`
             : `DTSTART:${termin.startStr}`;
@@ -286,7 +276,7 @@
         const icsInhalt = [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
-            "PRODID:-//Kalendereintrag//DE",
+            "PRODID:-//Kalender//DE",
             "BEGIN:VEVENT",
             `UID:${uid}`,
             dtStartLine,
@@ -305,6 +295,9 @@
         link.click();
         document.body.removeChild(link);
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+
+        document.getElementById("status").textContent =
+            termin.ganztag ? "Ganztag-ICS erstellt." : "Termin-ICS erstellt.";
     }
 </script>
 
