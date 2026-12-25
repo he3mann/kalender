@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kalendereintrag (groß &amp; fett)</title>
+    <title>Kalendereintrag</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -21,11 +21,7 @@
             box-sizing: border-box;
         }
         h2 { margin: 0 0 8px; font-size: 22px; color: #222; }
-        .hinweis {
-            font-size: 14px;
-            color: #555;
-            margin: 0 0 12px;
-        }
+        .hinweis { font-size: 14px; color: #555; margin: 0 0 12px; }
         label { display: block; margin: 14px 0 6px; font-weight: 700; font-size: 15px; color: #333; }
         input, button {
             width: 100%;
@@ -39,52 +35,41 @@
             background: #fff;
             font-size: 17px;
         }
-        /* Text / Titel groß und fett */
         #calText {
             font-size: 22px;
             font-weight: 700;
             line-height: 1.3;
             color: #111;
         }
-        #calText::placeholder {
-            font-weight: 400;
-            font-size: 17px;
-        }
-        .row {
-            display: flex;
-            gap: 10px;
-        }
-        .row > div {
-            flex: 1;
-        }
+        #calText::placeholder { font-weight: 400; font-size: 17px; }
+        .row { display: flex; gap: 10px; }
+        .row > div { flex: 1; }
         #endeBereich {
             display: none;
             margin-top: 6px;
             padding-top: 6px;
             border-top: 1px dashed #d5dde5;
         }
-        #endeBereich.sichtbar {
-            display: block;
-        }
+        #endeBereich.sichtbar { display: block; }
         button {
             margin-top: 12px;
-            padding: 14px;
+            padding: 15px;
             border: 0;
-            font-size: 18px;
+            font-size: 19px;
             font-weight: 700;
             cursor: pointer;
         }
         button:disabled { opacity: 0.65; cursor: not-allowed; }
-        button.primary {
-            background: #2e7d32;
-            color: #fff;
+        button.send { background: #0078d4; color: #fff; }
+        button.send:hover { background: #005a9e; }
+        button.ics {
+            background: #eef3f8;
+            color: #005a9e;
+            border: 1px solid #b6cde6;
+            font-size: 16px;
+            padding: 12px;
         }
-        button.primary:hover { background: #1b5e20; }
-        button.mail {
-            background: #0078d4;
-            color: #fff;
-        }
-        button.mail:hover { background: #005a9e; }
+        button.ics:hover { background: #dce7f3; }
         button.toggle-end {
             margin-top: 18px;
             background: #f3f4f6;
@@ -94,12 +79,7 @@
             padding: 12px;
         }
         button.toggle-end:hover { background: #e5e7eb; }
-        #status {
-            margin-top: 10px;
-            font-size: 14px;
-            color: #333;
-            min-height: 20px;
-        }
+        #status { margin-top: 10px; font-size: 14px; color: #333; min-height: 20px; }
     </style>
 </head>
 <body>
@@ -135,11 +115,11 @@
         </div>
     </div>
 
-    <button type="button" class="primary" onclick="icsErstellen()">
-        .ics-Kalenderdatei erstellen
+    <button id="sendBtn" type="button" class="send" onclick="terminPerFormSubmitMailen()">
+        Senden
     </button>
-    <button id="mailBtn" type="button" class="mail" onclick="terminPerFormSubmitMailen()">
-        Per FormSubmit an he3mann mailen
+    <button type="button" class="ics" onclick="icsErstellen()">
+        .ics-Datei herunterladen
     </button>
     <div id="status"></div>
 
@@ -166,9 +146,7 @@
         );
     }
 
-    function toBasicDate(isoStr) {
-        return isoStr.replaceAll("-", "");
-    }
+    function toBasicDate(isoStr) { return isoStr.replaceAll("-", ""); }
 
     function toggleEnde() {
         const bereich = document.getElementById("endeBereich");
@@ -178,9 +156,7 @@
         if (offen) {
             const startDatum = document.getElementById("startDatum").value;
             const endeDatumEl = document.getElementById("endeDatum");
-            if (!endeDatumEl.value && startDatum) {
-                endeDatumEl.value = startDatum;
-            }
+            if (!endeDatumEl.value && startDatum) endeDatumEl.value = startDatum;
             btn.textContent = "Ende-Datum & Ende-Zeit ausblenden";
         } else {
             btn.textContent = "Ende-Datum & Ende-Zeit einblenden";
@@ -217,7 +193,6 @@
             document.getElementById("status").textContent = "Bitte ein Start-Datum auswählen.";
             return null;
         }
-
         return { text, startDatum, startZeit, endeSichtbar, endeDatum, endeZeit };
     }
 
@@ -227,16 +202,12 @@
         if (!startZeit) {
             const [y, m, d] = startDatum.split("-").map(Number);
             const startDateObj = new Date(y, m - 1, d);
+            let endDateObj = new Date(y, m - 1, d + 1);
 
-            let endDateObj;
             if (endeSichtbar && endeDatum) {
                 const [ey, em, ed] = endeDatum.split("-").map(Number);
-                endDateObj = new Date(ey, em - 1, ed + 1);
-                if (endDateObj <= startDateObj) {
-                    endDateObj = new Date(y, m - 1, d + 1);
-                }
-            } else {
-                endDateObj = new Date(y, m - 1, d + 1);
+                const candidate = new Date(ey, em - 1, ed + 1);
+                if (candidate > startDateObj) endDateObj = candidate;
             }
 
             return {
@@ -251,21 +222,17 @@
         const [sh, smin] = startZeit.split(":").map(Number);
         const startDt = new Date(sy, sm - 1, sd, sh, smin);
 
-        let endDt;
+        let endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
         if (endeSichtbar && (endeDatum || endeZeit)) {
-            const eDatum = endeDatum || startDatum;
-            const [ey, em, ed] = eDatum.split("-").map(Number);
+            const [ey, em, ed] = (endeDatum || startDatum).split("-").map(Number);
             if (endeZeit) {
                 const [eh, emin] = endeZeit.split(":").map(Number);
-                endDt = new Date(ey, em - 1, ed, eh, emin);
+                const candidate = new Date(ey, em - 1, ed, eh, emin);
+                if (candidate > startDt) endDt = candidate;
             } else {
-                endDt = new Date(ey, em - 1, ed, sh + 1, smin);
+                const candidate = new Date(ey, em - 1, ed, sh + 1, smin);
+                if (candidate > startDt) endDt = candidate;
             }
-            if (endDt <= startDt) {
-                endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
-            }
-        } else {
-            endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
         }
 
         return {
@@ -281,22 +248,14 @@
         if (!roh) return;
         const termin = parseTermin(roh);
 
-        const uid = `${Date.now()}@kalender-seite.local`;
-        const dtStartLine = termin.ganztag
-            ? `DTSTART;VALUE=DATE:${termin.startBasic}`
-            : `DTSTART:${termin.startStr}`;
-        const dtEndLine = termin.ganztag
-            ? `DTEND;VALUE=DATE:${termin.endBasic}`
-            : `DTEND:${termin.endStr}`;
-
         const icsInhalt = [
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
             "PRODID:-//Kalender//DE",
             "BEGIN:VEVENT",
-            `UID:${uid}`,
-            dtStartLine,
-            dtEndLine,
+            `UID:${Date.now()}@kalender-seite.local`,
+            termin.ganztag ? `DTSTART;VALUE=DATE:${termin.startBasic}` : `DTSTART:${termin.startStr}`,
+            termin.ganztag ? `DTEND;VALUE=DATE:${termin.endBasic}` : `DTEND:${termin.endStr}`,
             `SUMMARY:${escapeIcsText(termin.text)}`,
             `ATTENDEE;CN=he3mann:mailto:${GAST_EMAIL}`,
             "END:VEVENT",
@@ -324,12 +283,10 @@
             `Start-Datum: ${roh.startDatum}`,
             `Start-Uhrzeit: ${roh.startZeit || "keine (Ganztag)"}`
         ];
-
         if (roh.endeSichtbar) {
             zeilen.push(`Ende-Datum: ${roh.endeDatum || roh.startDatum}`);
             zeilen.push(`Ende-Uhrzeit: ${roh.endeZeit || "keine"}`);
         }
-
         return zeilen.join("\n");
     }
 
@@ -338,7 +295,7 @@
         if (!roh) return;
 
         const status = document.getElementById("status");
-        const btn = document.getElementById("mailBtn");
+        const btn = document.getElementById("sendBtn");
         const betreff = `Termin: ${roh.text}`;
         const nachricht = baueMailText(roh);
 
@@ -352,10 +309,7 @@
                     "Content-Type": "application/json",
                     "Accept": "application/json"
                 },
-                body: JSON.stringify({
-                    _subject: betreff,
-                    message: nachricht
-                })
+                body: JSON.stringify({ _subject: betreff, message: nachricht })
             });
 
             const data = await res.json().catch(() => ({}));
@@ -363,7 +317,8 @@
                 throw new Error(data.message || ("HTTP " + res.status));
             }
 
-            status.textContent = `Termin-Mail an ${GAST_EMAIL} gesendet.`;
+            status.textContent = `Gesendet an ${GAST_EMAIL}.`;
+            document.getElementById("calText").value = "";
         } catch (err) {
             status.textContent = "Direktversand fehlgeschlagen – öffne Mail-App...";
             const mailto = `mailto:${GAST_EMAIL}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(nachricht)}`;
