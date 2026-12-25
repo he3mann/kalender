@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalendereintrag – he3mann</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            padding: 16px;
+        }
+        .card {
+            background: #fff;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+            max-width: 480px;
+            margin: 0 auto;
+            box-sizing: border-box;
+        }
+        h2 { margin: 0 0 12px; font-size: 20px; color: #222; }
+        .hinweis {
+            font-size: 13px;
+            color: #555;
+            margin: 0 0 10px;
+        }
+        label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 14px; color: #444; }
+        input, button {
+            width: 100%;
+            box-sizing: border-box;
+            font-size: 16px;
+            font-family: inherit;
+            border-radius: 8px;
+        }
+        input {
+            padding: 12px;
+            border: 1px solid #ccc;
+            background: #fff;
+        }
+        .row {
+            display: flex;
+            gap: 10px;
+        }
+        .row > div {
+            flex: 1;
+        }
+        #endeBereich {
+            display: none;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed #d5dde5;
+        }
+        #endeBereich.sichtbar {
+            display: block;
+        }
+        button {
+            margin-top: 12px;
+            padding: 14px;
+            border: 0;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        button.primary {
+            background: #2e7d32;
+            color: #fff;
+        }
+        button.primary:hover { background: #1b5e20; }
+        button.outline {
+            background: #eef3f8;
+            color: #005a9e;
+            border: 1px solid #b6cde6;
+        }
+        button.outline:hover { background: #dce7f3; }
+        button.toggle-end {
+            margin-top: 18px;
+            background: #f3f4f6;
+            color: #222;
+            border: 1px solid #cbd5e1;
+            font-size: 14px;
+            padding: 11px;
+        }
+        button.toggle-end:hover { background: #e5e7eb; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>Kalendereintrag (he3mann)</h2>
+    <p class="hinweis">Ohne Uhrzeit wird automatisch ein Ganztagstermin erstellt.</p>
+
+    <label for="calText">Text / Titel:</label>
+    <input type="text" id="calText" placeholder="z. B. Rückruf / Urlaub / Termin...">
+
+    <div class="row">
+        <div>
+            <label for="startDatum">Start-Datum:</label>
+            <input type="date" id="startDatum">
+        </div>
+        <div>
+            <label for="startZeit">Start-Uhrzeit (optional):</label>
+            <input type="time" id="startZeit">
+        </div>
+    </div>
+
+    <div id="endeBereich">
+        <div class="row">
+            <div>
+                <label for="endeDatum">Ende-Datum:</label>
+                <input type="date" id="endeDatum">
+            </div>
+            <div>
+                <label for="endeZeit">Ende-Uhrzeit (optional):</label>
+                <input type="time" id="endeZeit">
+            </div>
+        </div>
+    </div>
+
+    <button type="button" class="primary" onclick="googleKalenderOeffnen()">
+        Im Google Kalender an he3mann senden
+    </button>
+    <button type="button" class="outline" onclick="icsErstellen()">
+        Als .ics-Datei herunterladen
+    </button>
+
+    <button type="button" id="toggleEndeBtn" class="toggle-end" onclick="toggleEnde()">
+        Ende-Datum &amp; Ende-Zeit einblenden
+    </button>
+</div>
+
+<script>
+    const GAST_EMAIL = "he3mann@gmail.com";
+
+    window.addEventListener("DOMContentLoaded", () => {
+        const heute = new Date();
+        const iso = toIsoDate(heute);
+        document.getElementById("startDatum").value = iso;
+        document.getElementById("endeDatum").value = iso;
+    });
+
+    function toIsoDate(d) {
+        return (
+            d.getFullYear() + "-" +
+            String(d.getMonth() + 1).padStart(2, "0") + "-" +
+            String(d.getDate()).padStart(2, "0")
+        );
+    }
+
+    function toBasicDate(isoStr) {
+        return isoStr.replaceAll("-", "");
+    }
+
+    function toggleEnde() {
+        const bereich = document.getElementById("endeBereich");
+        const btn = document.getElementById("toggleEndeBtn");
+        const offen = bereich.classList.toggle("sichtbar");
+
+        if (offen) {
+            const startDatum = document.getElementById("startDatum").value;
+            const endeDatumEl = document.getElementById("endeDatum");
+            if (!endeDatumEl.value && startDatum) {
+                endeDatumEl.value = startDatum;
+            }
+            btn.textContent = "Ende-Datum & Ende-Zeit ausblenden";
+        } else {
+            btn.textContent = "Ende-Datum & Ende-Zeit einblenden";
+        }
+    }
+
+    function formatLocalDateTime(dateObj) {
+        return (
+            dateObj.getFullYear().toString() +
+            String(dateObj.getMonth() + 1).padStart(2, "0") +
+            String(dateObj.getDate()).padStart(2, "0") + "T" +
+            String(dateObj.getHours()).padStart(2, "0") +
+            String(dateObj.getMinutes()).padStart(2, "0") + "00"
+        );
+    }
+
+    function parseTermin() {
+        const text = document.getElementById("calText").value.trim() || "Neuer Termin";
+        const startDatum = document.getElementById("startDatum").value;
+        const startZeit = document.getElementById("startZeit").value;
+        const endeSichtbar = document.getElementById("endeBereich").classList.contains("sichtbar");
+        const endeDatumInput = document.getElementById("endeDatum").value;
+        const endeZeitInput = document.getElementById("endeZeit").value;
+
+        if (!startDatum) {
+            alert("Bitte ein Start-Datum auswählen.");
+            return null;
+        }
+
+        // Fall 1: Keine Start-Uhrzeit -> Ganztägige Veranstaltung
+        if (!startZeit) {
+            const [y, m, d] = startDatum.split("-").map(Number);
+            const startDateObj = new Date(y, m - 1, d);
+
+            let endDateObj;
+            if (endeSichtbar && endeDatumInput) {
+                const [ey, em, ed] = endeDatumInput.split("-").map(Number);
+                endDateObj = new Date(ey, em - 1, ed + 1); // ICS/GCal Exklusiv-Ende
+                if (endDateObj <= startDateObj) {
+                    endDateObj = new Date(y, m - 1, d + 1);
+                }
+            } else {
+                endDateObj = new Date(y, m - 1, d + 1);
+            }
+
+            return {
+                ganztag: true,
+                text,
+                startBasic: toBasicDate(toIsoDate(startDateObj)),
+                endBasic: toBasicDate(toIsoDate(endDateObj))
+            };
+        }
+
+        // Fall 2: Mit Start-Uhrzeit
+        const [sy, sm, sd] = startDatum.split("-").map(Number);
+        const [sh, smin] = startZeit.split(":").map(Number);
+        const startDt = new Date(sy, sm - 1, sd, sh, smin);
+
+        let endDt;
+        if (endeSichtbar && (endeDatumInput || endeZeitInput)) {
+            const eDatum = endeDatumInput || startDatum;
+            const [ey, em, ed] = eDatum.split("-").map(Number);
+            if (endeZeitInput) {
+                const [eh, emin] = endeZeitInput.split(":").map(Number);
+                endDt = new Date(ey, em - 1, ed, eh, emin);
+            } else {
+                // Ende-Datum gesetzt, aber keine Ende-Uhrzeit -> +1 Stunde ab Startzeit auf End-Datum
+                endDt = new Date(ey, em - 1, ed, sh + 1, smin);
+            }
+            if (endDt <= startDt) {
+                endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
+            }
+        } else {
+            endDt = new Date(startDt.getTime() + 60 * 60 * 1000);
+        }
+
+        return {
+            ganztag: false,
+            text,
+            startStr: formatLocalDateTime(startDt),
+            endStr: formatLocalDateTime(endDt)
+        };
+    }
+
+    function googleKalenderOeffnen() {
+        const termin = parseTermin();
+        if (!termin) return;
+
+        const datesParam = termin.ganztag
+            ? `${termin.startBasic}/${termin.endBasic}`
+            : `${termin.startStr}/${termin.endStr}`;
+
+        const url =
+            `https://calendar.google.com/calendar/render?action=TEMPLATE` +
+            `&text=${encodeURIComponent(termin.text)}` +
+            `&dates=${datesParam}` +
+            `&add=${encodeURIComponent(GAST_EMAIL)}`;
+
+        window.open(url, "_blank");
+    }
+
+    function escapeIcsText(str) {
+        return str
+            .replace(/\\/g, "\\\\")
+            .replace(/;/g, "\\;")
+            .replace(/,/g, "\\,")
+            .replace(/\r?\n/g, "\\n");
+    }
+
+    function icsErstellen() {
+        const termin = parseTermin();
+        if (!termin) return;
+
+        const uid = `${Date.now()}@task-kalender.local`;
+        const dtStartLine = termin.ganztag
+            ? `DTSTART;VALUE=DATE:${termin.startBasic}`
+            : `DTSTART:${termin.startStr}`;
+        const dtEndLine = termin.ganztag
+            ? `DTEND;VALUE=DATE:${termin.endBasic}`
+            : `DTEND:${termin.endStr}`;
+
+        const icsInhalt = [
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//Kalendereintrag//DE",
+            "BEGIN:VEVENT",
+            `UID:${uid}`,
+            dtStartLine,
+            dtEndLine,
+            `SUMMARY:${escapeIcsText(termin.text)}`,
+            `ATTENDEE;CN=he3mann:mailto:${GAST_EMAIL}`,
+            "END:VEVENT",
+            "END:VCALENDAR"
+        ].join("\r\n");
+
+        const blob = new Blob([icsInhalt], { type: "text/calendar;charset=utf-8" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = termin.ganztag ? "ganztag.ics" : "termin.ics";
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
+</script>
+
+</body>
+</html>
